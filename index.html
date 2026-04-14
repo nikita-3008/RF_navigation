@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Step-by-Step Navigator</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    background: #0f172a; color: #f1f5f9;
+    display: flex; flex-direction: column; align-items: center; padding: 20px;
+  }
+
+  .card {
+    width: 100%; max-width: 400px; background: #1e293b;
+    border-radius: 20px; padding: 25px; margin-bottom: 20px;
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+  }
+
+  h2 { font-size: 14px; color: #94a3b8; text-transform: uppercase; margin-bottom: 15px; letter-spacing: 1px; }
+
+  select {
+    width: 100%; padding: 12px; border-radius: 10px;
+    background: #334155; color: white; border: 1px solid #475569;
+    font-size: 16px; margin-bottom: 20px;
+  }
+
+  .nav-display {
+    background: #0f172a; border-radius: 15px; padding: 20px;
+    text-align: center; border: 2px solid #38bdf8;
+  }
+
+  #instruction { font-size: 24px; font-weight: 700; color: #38bdf8; margin-top: 10px; }
+  #current-zone { font-size: 12px; color: #64748b; margin-top: 5px; }
+
+  .btn {
+    width: 100%; padding: 15px; border-radius: 12px; border: none;
+    font-weight: bold; cursor: pointer; background: #38bdf8; color: #0f172a;
+    transition: 0.2s;
+  }
+  .btn.off { background: #334155; color: #94a3b8; }
+</style>
+</head>
+<body>
+
+  <div class="card">
+    <h2>1. Select Destination</h2>
+    <select id="dest-select">
+      <option value="ZONE_A">Zone A</option>
+      <option value="ZONE_B">Zone B</option>
+      <option value="ZONE_C">Zone C</option>
+      <option value="ZONE_D">Zone D</option>
+    </select>
+    <button class="btn" id="conn-btn" onclick="connectSerial()">Connect Bluetooth</button>
+  </div>
+
+  <div class="card">
+    <h2>2. Navigation</h2>
+    <div class="nav-display">
+      <div id="instruction">Waiting for Link...</div>
+      <div id="current-zone">Current Location: Unknown</div>
+    </div>
+  </div>
+
+<script>
+let port;
+let reader;
+
+// NAVIGATION MAP
+// Format: [CurrentZone][TargetDestination] = Instruction
+const navMap = {
+  "ZONE_A": {
+    "ZONE_B": "Move Right", "ZONE_C": "Move Right", "ZONE_D": "Move Right", "ZONE_A": "Arrived!"
+  },
+  "ZONE_B": {
+    "ZONE_A": "Move Left", "ZONE_C": "Move Forward", "ZONE_D": "Move Forward", "ZONE_B": "Arrived!"
+  },
+  "ZONE_C": {
+    "ZONE_A": "Move Backward", "ZONE_B": "Move Backward", "ZONE_D": "Move Left", "ZONE_C": "Arrived!"
+  },
+  "ZONE_D": {
+    "ZONE_A": "Move Left", "ZONE_B": "Move Left", "ZONE_C": "Move Right", "ZONE_D": "Arrived!"
+  }
+};
+
+async function updateNav(detectedZone) {
+  const destination = document.getElementById("dest-select").value;
+  const instructionEl = document.getElementById("instruction");
+  const zoneEl = document.getElementById("current-zone");
+
+  zoneEl.textContent = `Current Location: ${detectedZone}`;
+
+  if (navMap[detectedZone] && navMap[detectedZone][destination]) {
+    instructionEl.textContent = navMap[detectedZone][destination];
+  } else {
+    instructionEl.textContent = "Recalculating...";
+  }
+}
+
+async function connectSerial() {
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 9600 });
+    
+    document.getElementById("conn-btn").textContent = "Connected";
+    document.getElementById("conn-btn").classList.add("off");
+
+    while (port.readable) {
+      const reader = port.readable.getReader();
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          
+          // Clean the incoming string (remove whitespace/newlines)
+          const rawData = new TextDecoder().decode(value).trim();
+          if (rawData) {
+            updateNav(rawData);
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    }
+  } catch (e) {
+    alert("Error: " + e.message);
+  }
+}
+</script>
+</body>
+</html>
